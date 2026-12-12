@@ -1,0 +1,6 @@
+.venv/
+.pio/
+__pycache__/
+.ipynb_checkpoints/
+sim/results/
+sim/smoke_test.png
