@@ -22,6 +22,7 @@ cd $HOME\Desktop\Rocket
 
 ```powershell
 .\.venv\Scripts\python.exe sim\run_monte_carlo.py --runs 1000
+.\.venv\Scripts\python.exe sim\replay.py --scenario thrust_loss --pick worst
 .\.venv\Scripts\python.exe -m unittest discover -s sim
 ```
 
@@ -29,6 +30,7 @@ cd $HOME\Desktop\Rocket
 - `sim/landing/simulator.py`: physics, disturbances, faults and metrics.
 - `sim/landing/controllers.py`: the controller interface and the PID baseline. Add a class and list it in `CONTROLLERS`.
 - `sim/landing/gym_env.py`: Gymnasium wrapper for RL.
+- `sim/replay.py`: live 3D view of any run, or all runs at once (`--help` lists the options). `--save` needs `ffmpeg` for video.
 - Results go to `sim/results/`.
 
 Seed `i` gives every controller the same disturbances. Seeds 0 to 999 are for reporting only;
