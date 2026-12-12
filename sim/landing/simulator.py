@@ -17,8 +17,14 @@ GRAVITY = np.array([0.0, 0.0, -G0])
 R, V, M, T = slice(0, 3), slice(3, 6), 6, slice(7, 10)  # state layout
 
 
-def load_config(path=Path(__file__).parents[1] / "config.yaml"):
-    return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+def load_config(name="b1"):
+    path = Path(__file__).parents[1] / "configs" / f"{name}.yaml"
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def for_scenario(config, scenario):
+    """Config with the scenario's vehicle overrides applied; this is what controllers get."""
+    return {**config, "vehicle": {**config["vehicle"], **config["scenarios"][scenario].get("vehicle", {})}}
 
 
 def limit_command(command, vehicle):
@@ -37,35 +43,34 @@ def limit_command(command, vehicle):
 
 class LandingSim:
     def __init__(self, config, scenario):
+        config = for_scenario(config, scenario)
         self.config = config
         self.scenario = config["scenarios"][scenario]
         self.vehicle = config["vehicle"]
         self.dt = 1 / config["sim"]["physics_hz"]
         self.substeps = config["sim"]["physics_hz"] // config["sim"]["control_hz"]
-        self.area = np.pi * self.vehicle["diameter"] ** 2 / 4
 
     def reset(self, rng):
         """Draw everything random about this run. Same seed, same run, for any controller."""
         self.rng = rng
         c, v = self.config, self.vehicle
-        sigma, scale = c["dispersions"], self.scenario["dispersion_scale"]
+        spread, scale = c["dispersions"], self.scenario["dispersion_scale"]
 
         def draw(name, size=None):
-            return scale * np.asarray(sigma[name]) * rng.standard_normal(size)
+            return scale * np.asarray(spread[name]) * rng.uniform(-1, 1, size)
 
         self.state = np.zeros(10)
         self.state[R] = c["initial"]["position"] + draw("position", 3)
         self.state[V] = c["initial"]["velocity"] + draw("velocity", 3)
-        self.state[M] = v["dry_mass"] + v["propellant"] + draw("propellant")
-        self.start_mass = self.state[M]
+        self.dry_mass = v["dry_mass"] * (1 + draw("dry_mass"))
+        self.start_mass = self.dry_mass + v["propellant"] * (1 + draw("propellant"))
+        self.state[M] = self.start_mass
         self.thrust_scale = (1 + draw("thrust_scale")) * (1 - self.scenario.get("thrust_loss", 0))
         self.isp = v["isp"] * (1 + draw("isp_scale"))
-        self.drag_area = v["drag_coefficient"] * self.area * (1 + draw("drag_scale"))
+        self.drag_area = v["drag_coefficient"] * v["drag_area"] * (1 + draw("drag_coefficient"))
         self.misalignment = np.radians(draw("misalignment_deg", 2))
         self.mass_bias = 1 + draw("mass_estimate")
-        self.sensor_sigma = scale * np.array(
-            sigma["sensor_position"] + sigma["sensor_velocity"], dtype=float
-        )
+        self.sensor_sigma = scale * np.array(c["sensors"]["position"] + c["sensors"]["velocity"])
         heading = rng.uniform(0, 2 * np.pi)
         speed = self.scenario["wind_speed"]
         self.steady_wind = speed * np.array([np.cos(heading), np.sin(heading), 0.0])
@@ -120,7 +125,7 @@ class LandingSim:
         return self.steady_wind + np.append(self.gust, 0.0)
 
     def derivative(self, state, target, wind):
-        thrust = state[T] * self.thrust_scale if state[M] > self.vehicle["dry_mass"] else np.zeros(3)
+        thrust = state[T] * self.thrust_scale if state[M] > self.dry_mass else np.zeros(3)
         tilt_x, tilt_y = self.misalignment
         force = thrust + np.array([tilt_x * thrust[2], tilt_y * thrust[2],
                                    -tilt_x * thrust[0] - tilt_y * thrust[1]])
@@ -151,13 +156,16 @@ class LandingSim:
             self.landed = True
 
     def _check_glide_slope(self):
-        allowed = (self.config["landing_limits"]["pad_radius"]
-                   + self.state[2] * np.tan(np.radians(self.config["glide_slope_deg"])))
+        allowed = (self.config["landing_limits"]["position_error"]
+                   + self.state[2] / np.tan(np.radians(self.config["glide_slope_deg"])))
         if np.linalg.norm(self.state[:2]) > allowed:
             self.glide_slope_violated = True
 
+    def view(self):
+        """What gets recorded: position, velocity, mass, thrust vector."""
+        return self.state
+
     def metrics(self):
-        limits = self.config["landing_limits"]
         s = self.state
         thrust = np.linalg.norm(s[T])
         result = {
@@ -168,14 +176,10 @@ class LandingSim:
             "horizontal_speed": np.linalg.norm(s[3:5]),
             "tilt_deg": np.degrees(np.arccos(np.clip(s[9] / thrust, -1, 1))) if thrust > 0 else 0.0,
             "propellant_used": self.start_mass - s[M],
+            "propellant_left": s[M] - self.dry_mass,
             "glide_slope_violated": self.glide_slope_violated,
             "flight_time": self.time,
         }
-        result["success"] = bool(
-            self.landed
-            and result["position_error"] <= limits["pad_radius"]
-            and result["vertical_speed"] <= limits["vertical_speed"]
-            and result["horizontal_speed"] <= limits["horizontal_speed"]
-            and result["tilt_deg"] <= limits["tilt_deg"]
-        )
+        limits = self.config["landing_limits"]
+        result["success"] = bool(self.landed and all(result[key] <= limits[key] for key in limits))
         return result

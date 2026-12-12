@@ -26,18 +26,18 @@ class LandingTest(unittest.TestCase):
         for _ in range(100):
             sim.step(np.zeros(3))
         t = 100 / CONFIG["sim"]["control_hz"]
-        self.assertAlmostEqual(sim.state[2], 2000 - 150 * t - G0 * t**2 / 2, places=6)
+        self.assertAlmostEqual(sim.state[2], 2500 - 250 * t - G0 * t**2 / 2, places=6)
         self.assertEqual(sim.state[M], sim.start_mass)
 
     def test_burn_matches_the_rocket_equation(self):
         sim = LandingSim(CONFIG, "nominal")
         sim.reset(np.random.default_rng(0))
         sim.drag_area = 0
-        sim.state[T] = [0, 0, 854000]
+        sim.state[T] = [0, 0, 845000]
         for _ in range(100):
-            sim.step(np.array([0, 0, 854000.0]))
+            sim.step(np.array([0, 0, 845000.0]))
         expected = sim.isp * G0 * np.log(sim.start_mass / sim.state[M]) - G0 * sim.time
-        self.assertAlmostEqual(sim.state[V][2] + 150, expected, places=4)
+        self.assertAlmostEqual(sim.state[V][2] + 250, expected, places=4)
 
     def test_command_limits(self):
         v = CONFIG["vehicle"]
@@ -53,7 +53,7 @@ class LandingTest(unittest.TestCase):
 
     def test_faults(self):
         full = np.array([0, 0, 8e5])
-        late, _ = flown("late_ignition", [full] * 19)
+        late, _ = flown("late_ignition", [full] * 10)
         self.assertEqual(late.state[M], late.start_mass)
         late.step(full), late.step(full)
         self.assertLess(late.state[M], late.start_mass)

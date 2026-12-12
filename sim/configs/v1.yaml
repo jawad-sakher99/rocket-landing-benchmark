@@ -1,0 +1,18 @@
+# V1: Mars lander validation case. All values from Blackmore, Açıkmeşe & Scharf (2010), JGCD 33(4),
+# Sec. V.A, eqs. 72 to 75: https://ece.uwaterloo.ca/~ece602/Projects/2016/Papers/paper9.pdf
+# The paper's x axis is altitude; here it is moved to z. Its minus signs are lost in the PDF text,
+# so the downward 75 m/s is confirmed by reproducing the published results (test_guidance.py).
+#
+# NOTE: the paper prints alpha = 4.53e-4 s/m = 1 / (225 s * g0). With that value the solver needs
+# 361 kg in case 1 and 375 kg in case 2, not the published 399.4 and 414. Adding the 27 degree
+# engine cant of the same lander in Acikmese & Ploen (2007), alpha = 1 / (225 s * g0 * cos 27),
+# reproduces both. We use that value; the cause is our inference, not a published erratum.
+vehicle: {wet_mass: 1905, dry_mass: 1505, alpha: 5.086e-4, thrust_min: 4972, thrust_max: 13260}
+alpha_as_printed: 4.53e-4
+gravity: 3.7114
+glide_slope_deg: 4      # minimum elevation above the horizon, seen from the target
+nodes: 55
+position: [500, 2000, 1500]
+case_1: {velocity: [0, 100, -75], flight_time: 78.4, propellant: 399.4}
+# Needs at least 414 kg; with the 400 kg on board the best landing misses by 404 m.
+case_2: {velocity: [40, 100, -75], propellant_needed: 414, miss: 404}

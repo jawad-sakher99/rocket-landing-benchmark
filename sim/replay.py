@@ -3,7 +3,9 @@
     python sim/replay.py --scenario thrust_loss --run 42             one run, live 3D window
     python sim/replay.py --scenario thrust_loss --pick worst         the worst run
     python sim/replay.py --scenario thrust_loss --pick failed        a random failed run
-    python sim/replay.py --scenario thrust_loss --run 42 --against wind_5   side by side
+    python sim/replay.py --controller pid convex --run 42            two controllers, same disturbances
+    python sim/replay.py --scenario thrust_loss --run 42 --against wind_5   two scenarios
+    python sim/replay.py --controller lqr --model 6dof               rigid-body model, shows the tilt
     python sim/replay.py --scenario thrust_loss --overview           all runs in one figure
 
 Drag with the mouse to rotate the live window. Add --save to write a file instead.
@@ -19,8 +21,10 @@ from pathlib import Path
 import numpy as np
 from matplotlib.animation import FFMpegWriter, FuncAnimation
 
-from landing.simulator import load_config
-from run_monte_carlo import BLUE, INK, MUTED, ORANGE, plt, run_episode, style
+from compare import BLUE, INK, MUTED, ORANGE, plt, style
+from landing.controllers import CONTROLLERS
+from landing.simulator import for_scenario, load_config
+from run_monte_carlo import MODELS, run_episode
 
 HEIGHT = 42  # m, approximate height of a Falcon-9-like first stage
 RESULTS = Path(__file__).parent / "results"
@@ -38,18 +42,19 @@ def draw(ax, path, i, title, color, result, config):
     ax.clear()
     i = min(i, len(path) - 1)
     position, velocity, mass, thrust = path[i, 1:4], path[i, 4:7], path[i, 7], path[i, 8:11]
-    vehicle, limits = config["vehicle"], config["landing_limits"]
+    vehicle, limits = for_scenario(config, result["scenario"])["vehicle"], config["landing_limits"]
 
     # The camera zooms in during the descent; the rocket is drawn larger than life when far away.
     view = max(90, 1.25 * position[2] + 60)
     size = max(1.0, view / 350)
     angle = np.linspace(0, 2 * np.pi, 60)
-    pad = max(limits["pad_radius"], view / 40)
+    pad = max(limits["position_error"], view / 40)
     ax.plot(pad * np.cos(angle), pad * np.sin(angle), 0, color=INK, lw=2)
     trail = path[:i + 1][path[:i + 1, 3] <= view]
     ax.plot(trail[:, 1], trail[:, 2], trail[:, 3], color=color, lw=2)
 
-    up = np.array([0.0, 0.0, 1.0])
+    # The 3-DoF model has no attitude, so its rocket is drawn upright.
+    up = path[i, 11:14] if path.shape[1] > 11 else np.array([0.0, 0.0, 1.0])
     tube(ax, position, position + up * HEIGHT * size, 2.5 * size, "#c9ced6")
     throttle = np.linalg.norm(thrust) / vehicle["thrust_max"]
     if throttle > 0.02 and i < len(path) - 1:
@@ -66,27 +71,33 @@ def draw(ax, path, i, title, color, result, config):
     ax.set_title(title, color=INK, fontsize=15, fontweight="bold")
     ax.text2D(-0.18, 0.97, f"time      {path[i, 0]:6.1f} s\naltitude  {position[2]:6.0f} m\n"
               f"descent   {-velocity[2]:6.1f} m/s\nthrottle  {100 * throttle:6.0f} %\n"
-              f"fuel left {mass - vehicle['dry_mass']:6.0f} kg",
+              f"fuel left {mass - path[-1, 7] + result['propellant_left']:6.0f} kg"
+              + (f"\ntilt      {np.degrees(np.arccos(min(up[2], 1.0))):6.1f} deg" if path.shape[1] > 11 else ""),
               transform=ax.transAxes, family="monospace", fontsize=11, va="top", color=INK)
     if i == len(path) - 1:
         verdict = "LANDED SAFELY" if result["success"] else "FAILED"
-        ax.text2D(0.5, -0.1, f"{verdict}: touchdown at {result['vertical_speed']:.1f} m/s "
-                  f"(limit {limits['vertical_speed']} m/s)", transform=ax.transAxes, ha="center",
+        if path.shape[1] > 11:
+            limits = {**limits, **config["attitude"]["landing_limits"]}
+        # Show the number that decided it: the one furthest past, or closest to, its limit.
+        name = max(limits, key=lambda key: result[key] / limits[key])
+        unit = "m" if name == "position_error" else "m/s" if "speed" in name else "deg/s" if "rate" in name else "deg"
+        ax.text2D(0.5, -0.1, f"{verdict}: {name.replace('_deg', '').replace('_', ' ')} {result[name]:.1f} {unit} "
+                  f"(limit {limits[name]} {unit})", transform=ax.transAxes, ha="center",
                   fontsize=13, fontweight="bold", color=INK,
                   bbox={"facecolor": "white", "edgecolor": color, "linewidth": 2.5, "pad": 7})
 
 
-def recorded_runs(scenario):
-    """Runs of one scenario from the last Monte Carlo study."""
-    path = RESULTS / "pid_runs.csv"
+def recorded_runs(controller, scenario):
+    """Runs of one controller and scenario from the last Monte Carlo study."""
+    path = RESULTS / f"{controller}_runs.csv"
     if not path.exists():
-        raise SystemExit("No results yet. Run sim/run_monte_carlo.py first.")
+        raise SystemExit(f"No results yet. Run sim/run_monte_carlo.py --controller {controller} first.")
     with open(path, newline="") as f:
         return [row for row in csv.DictReader(f) if row["scenario"] == scenario]
 
 
-def pick_run(scenario, how, limits):
-    rows = recorded_runs(scenario)
+def pick_run(controller, scenario, how, limits):
+    rows = recorded_runs(controller, scenario)
     if how == "failed":
         rows = [row for row in rows if row["success"] == "False"]
     if not rows:
@@ -94,27 +105,26 @@ def pick_run(scenario, how, limits):
     if how == "failed":
         return int(random.choice(rows)["seed"])
     # Worst = furthest past any landing limit.
-    pairs = (("position_error", "pad_radius"), ("vertical_speed", "vertical_speed"),
-             ("horizontal_speed", "horizontal_speed"), ("tilt_deg", "tilt_deg"))
-    return int(max(rows, key=lambda r: max(float(r[m]) / limits[l] for m, l in pairs))["seed"])
+    return int(max(rows, key=lambda r: max(float(r[name]) / limits[name] for name in limits))["seed"])
 
 
-def replay(scenarios, run, config, save):
-    runs = [run_episode(run, "pid", scenario, config, keep_path=True) for scenario in scenarios]
+def replay(cases, run, config, save, model):
+    """`cases` is a list of (controller, scenario), shown side by side with the same seed."""
+    runs = [run_episode(run, controller, scenario, config, keep_path=True, model=model) for controller, scenario in cases]
     fig = plt.figure(figsize=(6.4 * len(runs) + 1, 7.2))
     axes = [fig.add_subplot(1, len(runs), k + 1, projection="3d") for k in range(len(runs))]
-    fig.subplots_adjust(left=0.1, right=0.95, bottom=0.13, top=0.93, wspace=0.25)
+    fig.subplots_adjust(left=0.2 if len(runs) == 1 else 0.1, right=0.95, bottom=0.13, top=0.93, wspace=0.25)
     for ax in axes:
         ax.view_init(elev=12, azim=-50)
     fps = config["sim"]["control_hz"]  # one path point per control step
     frames = max(len(path) for _, path in runs) + 4 * fps  # hold the verdict for 4 s
 
     def frame(i):
-        for ax, scenario, (result, path) in zip(axes, scenarios, runs):
-            draw(ax, path, i, f"{scenario}, run {run}", BLUE if result["success"] else ORANGE, result, config)
+        for ax, (controller, scenario), (result, path) in zip(axes, cases, runs):
+            draw(ax, path, i, f"{controller.upper()}: {scenario}, run {run}", BLUE if result["success"] else ORANGE, result, config)
 
     if save:
-        out = RESULTS / f"replay_{'_vs_'.join(scenarios)}_{run}.mp4"
+        out = RESULTS / f"replay_{'_vs_'.join('_'.join(case) for case in cases)}_{run}.mp4"
         writer = FFMpegWriter(fps=fps, extra_args=["-pix_fmt", "yuv420p"])
         FuncAnimation(fig, frame, frames=frames).save(out, writer=writer, dpi=100)
         print(f"Saved {out}")
@@ -127,10 +137,10 @@ def replay(scenarios, run, config, save):
     return animation
 
 
-def overview(scenario, config, save):
-    seeds = [int(row["seed"]) for row in recorded_runs(scenario)]
-    job = partial(run_episode, controller_name="pid", scenario=scenario, config=config, keep_path=True)
-    with ProcessPoolExecutor() as pool:
+def overview(controller, scenario, config, save):
+    seeds = [int(row["seed"]) for row in recorded_runs(controller, scenario)]
+    job = partial(run_episode, controller_name=controller, scenario=scenario, config=config, keep_path=True)
+    with ProcessPoolExecutor(6) as pool:
         runs = list(pool.map(job, seeds, chunksize=10))
 
     fig = plt.figure(figsize=(13, 6.5))
@@ -152,12 +162,12 @@ def overview(scenario, config, save):
     profile.legend(loc="lower right", frameon=False)
     style(profile, "Last 20 metres", "descent speed (m/s)", "altitude (m)")
     space.set(xlabel="east (m)", ylabel="north (m)", zlabel="altitude (m)")
-    space.set_title(f"All {len(runs)} trajectories: {scenario}", loc="left", color=INK, fontsize=11)
+    space.set_title(f"All {len(runs)} trajectories: {controller.upper()}, {scenario}", loc="left", color=INK, fontsize=11)
     space.locator_params(nbins=5)
     space.view_init(elev=12, azim=-50)
     fig.tight_layout()
     if save:
-        out = RESULTS / f"overview_{scenario}.png"
+        out = RESULTS / f"overview_{controller}_{scenario}.png"
         fig.savefig(out, dpi=150)
         print(f"Saved {out}")
     else:
@@ -168,24 +178,30 @@ def main():
     config = load_config()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--scenario", choices=config["scenarios"], default="wind_5")
+    parser.add_argument("--controller", nargs="+", choices=CONTROLLERS, default=["pid"],
+                        help="one, or several to compare side by side")
     what = parser.add_mutually_exclusive_group()
     what.add_argument("--run", type=int, default=0, help="run number (the seed)")
     what.add_argument("--pick", choices=("worst", "failed"))
     what.add_argument("--overview", action="store_true")
     parser.add_argument("--against", choices=config["scenarios"], help="second scenario, same run number")
     parser.add_argument("--save", action="store_true", help="write a file instead of opening a window")
+    parser.add_argument("--model", choices=MODELS, default="3dof")
     args = parser.parse_args()
+    if args.model != "3dof" and (args.pick or args.overview):
+        parser.error("--pick and --overview read the recorded 3-DoF runs")
     if args.run < 0:
         parser.error("--run must be 0 or more")
 
     if not args.save:
         plt.switch_backend("TkAgg")
     if args.overview:
-        overview(args.scenario, config, args.save)
+        overview(args.controller[0], args.scenario, config, args.save)
         return
-    run = pick_run(args.scenario, args.pick, config["landing_limits"]) if args.pick else args.run
+    run = pick_run(args.controller[0], args.scenario, args.pick, config["landing_limits"]) if args.pick else args.run
     print(f"{args.scenario}, run {run}")
-    replay([args.against, args.scenario] if args.against else [args.scenario], run, config, args.save)
+    scenarios = [args.against, args.scenario] if args.against else [args.scenario]
+    replay([(c, s) for c in args.controller for s in scenarios], run, config, args.save, args.model)
 
 
 if __name__ == "__main__":

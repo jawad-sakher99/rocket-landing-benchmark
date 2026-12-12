@@ -1,0 +1,82 @@
+# B1: Falcon-9-class booster landing burn, the main benchmark. Public estimates, not SpaceX data.
+# SI units, East-North-Up frame, pad at the origin.
+# Labels from the spec (https://claude.ai/artifact/PKTbt3Ak4vX4WEjuNHFBGa):
+#   [src] cited source   [est] public unofficial estimate   [der] derived   [bench] benchmark choice
+#   [ours] not in the spec; chosen here to complete the model
+
+vehicle:
+  dry_mass: 25000        # kg [est] 22,200 (Wikipedia, Falcon 9 Block 5) to 27,200 (Bussler et al., arXiv 2009.01664)
+  propellant: 5000       # kg at the start [der] about 4.2 t for a 14 s burn, plus margin
+  thrust_max: 845000     # N, one Merlin 1D at sea level [src] Wikipedia, SpaceX Merlin (SpaceX, 2018)
+  thrust_min: 338000     # N, 40% [src] Musk 2016, quoted on the Merlin page; scenario min_throttle_57 tests 57%
+  isp: 282               # s at sea level [est] 282 to 285 s across sources
+  max_tilt_deg: 15       # thrust pointing cone [bench]
+  thrust_lag: 0.2        # s, first-order [bench]
+  drag_area: 10.5        # m^2 [der] pi * (1.83 m)^2
+  drag_coefficient: 1.0  # [bench]
+
+sim:
+  physics_hz: 100
+  control_hz: 20
+  max_time: 60           # s
+
+initial:                 # engine off; the controller chooses when to light it
+  position: [150, 50, 2500]  # m [bench]
+  velocity: [-5, 0, -250]    # m/s [bench] no credible published telemetry
+
+# Half-width of a uniform distribution, multiplied by the scenario's dispersion_scale.
+dispersions:
+  position: [100, 100, 200]  # m [bench]
+  velocity: [10, 10, 25]     # m/s [bench]
+  dry_mass: 0.10             # fraction [bench]
+  propellant: 0.10           # fraction [bench]
+  drag_coefficient: 0.20     # fraction [bench]
+  thrust_scale: 0.03         # fraction [bench]
+  isp_scale: 0.03            # fraction [bench]
+  misalignment_deg: 0.3      # fixed thrust direction error, per axis [ours]
+  mass_estimate: 0.02        # error of the mass the controller is told [ours]
+
+# One-sigma Gaussian noise, also multiplied by dispersion_scale. [ours]
+sensors:
+  position: [0.5, 0.5, 0.1]    # m, GNSS horizontal and radar altimeter
+  velocity: [0.05, 0.05, 0.05]  # m/s
+
+wind:                    # [ours]
+  gust_fraction: 0.2     # gust sigma / steady wind speed
+  gust_length: 200       # m
+
+landing_limits:          # [bench] set before any controller was run on B1
+  position_error: 10     # m
+  vertical_speed: 2      # m/s
+  horizontal_speed: 1    # m/s
+glide_slope_deg: 20      # minimum elevation above the horizon from the pad edge [bench]
+
+# wind_speed in m/s. Faults: thrust_loss = fraction lost, ignition_delay = s.
+# `vehicle` overrides vehicle values; the controller knows about those, but not about faults.
+scenarios:
+  nominal:         {dispersion_scale: 0, wind_speed: 0}
+  wind_0:          {dispersion_scale: 1, wind_speed: 0}
+  wind_5:          {dispersion_scale: 1, wind_speed: 5}
+  wind_10:         {dispersion_scale: 1, wind_speed: 10}
+  wind_15:         {dispersion_scale: 1, wind_speed: 15}
+  wind_20:         {dispersion_scale: 1, wind_speed: 20}
+  thrust_loss:     {dispersion_scale: 1, wind_speed: 5, thrust_loss: 0.15}
+  late_ignition:   {dispersion_scale: 1, wind_speed: 5, ignition_delay: 0.5}
+  min_throttle_57: {dispersion_scale: 1, wind_speed: 5, vehicle: {thrust_min: 482000}}
+
+# 6-DoF only (landing/sixdof.py). Body z axis points from the engine to the top of the rocket.
+attitude:
+  length: 41               # m, for drawing [src]
+  inertia: 3.5e+6          # kg m^2, pitch and yaw [est]
+  inertia_dispersion: 0.20 # fraction, uniform half-width [bench]
+  roll_inertia: 4.2e+4     # kg m^2 [est]
+  engine_to_cg: 15         # m [est]
+  engine_to_cg_dispersion: 2  # m [bench]
+  gimbal_max_deg: 10       # [bench]
+  gimbal_rate_deg: 20      # deg/s [bench]
+  gimbal_lag: 0.1          # s [bench]
+  max_rate_deg: 10         # deg/s, commanded body rate [bench]
+  normal_force_slope: 3.0  # per radian of angle of attack, on drag_area [ours]
+  center_of_pressure: 3.0  # m above the center of mass; stable while falling engine first [ours]
+  initial_tilt_deg: 2      # uniform half-width, per axis [ours]
+  landing_limits: {tilt_deg: 5, rate_deg: 5}  # added to the limits above [bench]

@@ -1,6 +1,8 @@
-"""Run every scenario many times and write a table and figures to sim/results/.
+"""Run one controller on every scenario and write its runs and summary to sim/results/.
 
-    python sim/run_monte_carlo.py --runs 1000
+    python sim/run_monte_carlo.py --controller lqr --runs 1000
+
+Then compare.py draws the figures.
 """
 import argparse
 import csv
@@ -9,32 +11,34 @@ from concurrent.futures import ProcessPoolExecutor
 from functools import partial
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 
 from landing.controllers import CONTROLLERS
-from landing.simulator import LandingSim, load_config
+from landing.simulator import LandingSim, for_scenario, load_config
+from landing.sixdof import LandingSim6
 
-BLUE, ORANGE, INK, MUTED = "#257de0", "#f47230", "#191919", "#666666"
+MODELS = {"3dof": LandingSim, "6dof": LandingSim6}
 
 
-def run_episode(seed, controller_name, scenario, config, keep_path=False):
-    sim = LandingSim(config, scenario)
+def run_episode(seed, controller_name, scenario, config, keep_path=False, settings=None,
+                model="3dof"):
+    """One run. `settings` overrides the controller's tuning attributes."""
+    sim = MODELS[model](config, scenario)
     observation = sim.reset(np.random.default_rng(seed))
     controller = CONTROLLERS[controller_name]()
-    controller.reset(config)
+    for name, value in (settings or {}).items():
+        setattr(controller, name, value)
+    controller.reset(for_scenario(config, scenario))
     compute, path, done = [], [], False
     while not done:
         start = time.perf_counter()
         command = controller.act(observation, sim.time)
         compute.append(time.perf_counter() - start)
         if keep_path:
-            path.append(np.append(sim.time, sim.state))
+            path.append(np.append(sim.time, sim.view()))
         observation, done = sim.step(command)
     if keep_path:
-        path.append(np.append(sim.time, sim.state))
+        path.append(np.append(sim.time, sim.view()))
     result = {"controller": controller_name, "scenario": scenario, "seed": seed, **sim.metrics(),
               "compute_median_us": 1e6 * np.median(compute), "compute_max_us": 1e6 * max(compute)}
     return result, np.array(path)
@@ -64,54 +68,6 @@ def summarize(rows):
     }
 
 
-def style(ax, title, xlabel, ylabel):
-    ax.set_title(title, loc="left", color=INK, fontsize=11)
-    ax.set_xlabel(xlabel, color=MUTED)
-    ax.set_ylabel(ylabel, color=MUTED)
-    ax.grid(alpha=0.2)
-    ax.spines[["top", "right"]].set_visible(False)
-
-
-def plot(rows, summary, paths, config, out):
-    fig, axes = plt.subplots(2, 2, figsize=(11, 9))
-    ax = axes[0, 0]
-    for path in paths:
-        ax.plot(-path[:, 6], path[:, 3], color=BLUE, lw=0.7, alpha=0.4)
-    style(ax, f"Descent profile ({len(paths)} runs, wind 5 m/s)", "descent speed (m/s)", "altitude (m)")
-
-    ax = axes[0, 1]
-    burn = paths[0]
-    vehicle = config["vehicle"]
-    ax.plot(burn[:, 0], np.linalg.norm(burn[:, 8:11], axis=1) / vehicle["thrust_max"] * 100, color=BLUE, lw=2)
-    ax.axhline(100 * vehicle["thrust_min"] / vehicle["thrust_max"], color=MUTED, ls="--", lw=1)
-    ax.text(burn[-1, 0], 100 * vehicle["thrust_min"] / vehicle["thrust_max"] - 1, "minimum throttle",
-            color=MUTED, ha="right", va="top")
-    ax.set_ylim(0, 105)
-    style(ax, "Throttle in one run", "time (s)", "thrust (% of maximum)")
-
-    ax = axes[1, 0]
-    touchdowns = [r for r in rows if r["scenario"] == "wind_5"]
-    for ok, color, marker, label in ((True, BLUE, "o", "success"), (False, ORANGE, "x", "failure")):
-        group = [r for r in touchdowns if r["success"] == ok]
-        ax.scatter([r["x"] for r in group], [r["y"] for r in group], s=14, c=color, marker=marker,
-                   alpha=0.6, label=f"{label} ({len(group)})")
-    ax.add_patch(plt.Circle((0, 0), config["landing_limits"]["pad_radius"], fill=False, color=MUTED))
-    ax.set_aspect("equal", adjustable="datalim")
-    ax.legend(loc="upper right", framealpha=1, edgecolor="none")
-    style(ax, "Touchdown points, wind 5 m/s (circle = pad)", "east (m)", "north (m)")
-
-    ax = axes[1, 1]
-    wind = [s for s in summary if s["scenario"].startswith("wind_")]
-    speeds = [config["scenarios"][s["scenario"]]["wind_speed"] for s in wind]
-    rate = np.array([s["success_pct"] for s in wind])
-    errors = np.clip([rate - [s["ci_low"] for s in wind], [s["ci_high"] for s in wind] - rate], 0, None)
-    ax.errorbar(speeds, rate, yerr=errors, color=BLUE, marker="o", ms=8, lw=2, capsize=4)
-    ax.set_ylim(0, 105)
-    style(ax, "Success rate vs wind (95% interval)", "steady wind (m/s)", "successful landings (%)")
-    fig.tight_layout()
-    fig.savefig(out, dpi=150)
-
-
 def write_csv(path, rows):
     with open(path, "w", newline="") as f:
         writer = csv.DictWriter(f, rows[0].keys())
@@ -124,7 +80,7 @@ def main():
     parser.add_argument("--controller", choices=CONTROLLERS, default="pid")
     parser.add_argument("--runs", type=int, default=1000)
     parser.add_argument("--first-seed", type=int, default=0)
-    parser.add_argument("--jobs", type=int, help="processes; use 1 when compute time matters")
+    parser.add_argument("--jobs", type=int, help="parallel processes; each convex one needs about 200 MB")
     args = parser.parse_args()
 
     config = load_config()
@@ -148,8 +104,6 @@ def main():
 
     write_csv(out / f"{args.controller}_runs.csv", rows)
     write_csv(out / f"{args.controller}_summary.csv", summary)
-    paths = [run_episode(s, args.controller, "wind_5", config, keep_path=True)[1] for s in seeds[:50]]
-    plot(rows, summary, paths, config, out / f"{args.controller}.png")
     print(f"Saved to {out}")
 
 
