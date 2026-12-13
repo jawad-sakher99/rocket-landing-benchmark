@@ -151,6 +151,7 @@ class ConvexController(ProfileController):
     The plan is followed by altitude, not by time, because at touchdown only the speed at a
     given height matters. The delivered thrust is estimated from the measured velocity
     change, so the planner works with the engine it has, not the one in the data sheet.
+    Settings come from tune.py.
     """
 
     replan_period = 0.5      # s
@@ -158,14 +159,14 @@ class ConvexController(ProfileController):
     stop_replanning = 2.0    # s before touchdown
     # Plans use at most this fraction of the data-sheet thrust, so the burn starts early enough to
     # survive a weak engine. A weak engine may then use up to `weak_ceiling` of what it has left.
-    throttle_ceiling, weak_ceiling = 0.8, 0.95
+    throttle_ceiling, weak_ceiling = 0.705, 0.939
     # The last seconds stay between these multiples of maximum and minimum thrust. At minimum
     # thrust the rocket could not descend any faster, so a small error would make it climb away.
-    final_ceiling, final_floor = 0.65, 1.25
+    final_ceiling, final_floor = 0.609, 1.25
     final_phase = 1.5, 3.0   # s before touchdown: final band reached, ramp starts
-    touchdown_speed = 1.2    # m/s
-    kp_vertical, ki_vertical = 2.5, 0.3
-    kp_lateral, kd_lateral = 0.3, 0.9
+    touchdown_speed = 1.181  # m/s
+    kp_vertical, ki_vertical = 1.719, 0.3
+    kp_lateral, kd_lateral = 0.358, 1.299
 
     def reset(self, config):
         super().reset(config)
