@@ -2,7 +2,7 @@
 
 An open benchmark for reusable-booster landing. It compares classic (PID/LQR), optimization
 (convex guidance + MPC) and learned (RL) controllers under identical disturbances and faults.
-Spec and reading list: https://claude.ai/artifact/PKTbt3Ak4vX4WEjuNHFBGa
+Progress and results so far: [PROGRESS.md](PROGRESS.md).
 
 | Folder | What goes in it |
 |---|---|

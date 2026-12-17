@@ -1,6 +1,6 @@
 # B1: Falcon-9-class booster landing burn, the main benchmark. Public estimates, not SpaceX data.
 # SI units, East-North-Up frame, pad at the origin.
-# Labels from the spec (https://claude.ai/artifact/PKTbt3Ak4vX4WEjuNHFBGa):
+# Labels used for every value:
 #   [src] cited source   [est] public unofficial estimate   [der] derived   [bench] benchmark choice
 #   [ours] not in the spec; chosen here to complete the model
 
