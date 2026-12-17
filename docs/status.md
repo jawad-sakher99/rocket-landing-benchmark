@@ -1,9 +1,7 @@
 # Status, 2026-12-17
 
-Done: 3-DoF simulator, PID, LQR and convex controllers, tuning of all three, 3D replay, first 6-DoF model,
-and 1,000 runs per scenario for PID and LQR.
-
-Not donAll three controllers have flown the same 1,000 runs per scenario. Figure: `comparison.png`.
+Done: 3-DoF simulator, PID, LQR and convex controllers, tuning of all three, 3D replay, a first 6-DoF model,
+and the same 1,000 runs per scenario for all three controllers. Figure: `comparison.png`.
 
 Convex wind failures are almost all touchdowns between 2.0 and 2.4 m/s against the 2 m/s limit. Its tuned
 setting aims for 1.18 m/s with soft speed correction, which helped in the fault scenarios. It was not
@@ -12,8 +10,6 @@ re-tuned, so every controller had the same tuning budget.
 Convex's worst control step takes 216 ms, more than the 50 ms control period. It happens while the
 optimizer decides when to light the engine. On flight hardware this would need a faster solver or an
 answer computed ahead of time.
-
-me here
 
 Next: 6-DoF guidance that knows the sideways air force, sources for its aerodynamic numbers, then RL.
 
