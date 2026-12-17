@@ -15,6 +15,11 @@ Q, W, F, D = slice(7, 11), slice(11, 14), 14, slice(15, 17)  # quaternion (w, x,
 UP = np.array([0.0, 0.0, 1.0])
 
 
+def cross(a, b):
+    """np.cross is slow on 3-vectors, and this runs four times per physics step."""
+    return np.array([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]])
+
+
 def rotation(q):
     """Body-to-world rotation matrix of a unit quaternion."""
     w, x, y, z = q / np.linalg.norm(q)
@@ -45,9 +50,39 @@ class LandingSim6(LandingSim):
         y[Q] /= np.linalg.norm(y[Q])
         return y
 
+    def body_direction(self, state, command):
+        """Where to point the rocket so that thrust plus the sideways air force gives `command`.
+
+        Pointing the body away from the airflow by a small vector d adds T d of thrust and
+        -q A C d of air force across the flow, so d = (command across the flow) / (T - q A C).
+        Above the speed where q A C exceeds the thrust, the rocket must lean the other way.
+        Uses the nominal vehicle and the velocity over the ground, like the controllers: no wind.
+        """
+        speed = np.linalg.norm(state[V])
+        thrust = np.linalg.norm(command)
+        if speed < 1.0:
+            return command / thrust
+        # The airflow line, pointing up. Falling, the air comes from below and the air force
+        # opposes the lean; climbing, it comes from above and helps it.
+        falling = state[V][2] < 0
+        flow = (-1 if falling else 1) * state[V] / speed
+        across = command - (command @ flow) * flow
+        q_area = 0.5 * 1.225 * np.exp(-state[R][2] / 8500) * speed**2 * self.vehicle["drag_area"]
+        authority = thrust + (-1 if falling else 1) * q_area * self.attitude["normal_force_slope"]
+        # shortcut: no authority near the crossover speed; the tilt limit below caps the lean.
+        offset = across / np.copysign(max(abs(authority), 0.05 * thrust), authority)
+        direction = flow + offset
+        direction /= np.linalg.norm(direction)
+        # Same pointing cone as in 3-DoF.
+        limit = np.radians(self.vehicle["max_tilt_deg"])
+        if direction[2] < np.cos(limit):
+            horizontal = direction[:2] / max(np.linalg.norm(direction[:2]), 1e-9)
+            direction = np.append(horizontal * np.sin(limit), np.cos(limit))
+        return direction
+
     def gimbal_command(self, state, direction):
         """Inner loop: gimbal angles that turn the rocket towards a world direction."""
-        error = np.cross(UP, rotation(state[Q]).T @ direction)[:2]  # body frame, about sin(angle)
+        error = cross(UP, rotation(state[Q]).T @ direction)[:2]  # body frame, about sin(angle)
         rate_limit = np.radians(self.attitude["max_rate_deg"])
         rate = error * self.attitude_bandwidth / (2 * self.attitude_damping)
         rate *= min(1.0, rate_limit / max(np.linalg.norm(rate), 1e-9))
@@ -71,7 +106,7 @@ class LandingSim6(LandingSim):
         # Drag as in 3-DoF, plus a sideways force that grows with the angle of attack.
         side = -pressure_area * v["drag_area"] * a["normal_force_slope"] * np.append(air[:2], 0.0)
         force = engine + side - pressure_area * self.drag_area * air
-        torque = (np.cross([0.0, 0.0, -self.arm], engine) + np.cross([0.0, 0.0, a["center_of_pressure"]], side))
+        torque = (cross([0.0, 0.0, -self.arm], engine) + cross([0.0, 0.0, a["center_of_pressure"]], side))
 
         command = np.linalg.norm(target)
         out = np.empty(17)
@@ -82,9 +117,9 @@ class LandingSim6(LandingSim):
         p, q, r = rate
         out[Q] = 0.5 * np.array([-x * p - y * q - z * r, w * p + y * r - z * q,
                                  w * q - x * r + z * p, w * r + x * q - y * p])
-        out[W] = (torque - np.cross(rate, self.inertia * rate)) / self.inertia
+        out[W] = (torque - cross(rate, self.inertia * rate)) / self.inertia
         out[F] = (command - state[F]) / v["thrust_lag"]
-        wanted = self.gimbal_command(state, target / command) if command > 0 else np.zeros(2)
+        wanted = self.gimbal_command(state, self.body_direction(state, target)) if command > 0 else np.zeros(2)
         speed = (wanted - gimbal) / a["gimbal_lag"]
         out[D] = speed * min(1.0, np.radians(a["gimbal_rate_deg"]) / max(np.linalg.norm(speed), 1e-9))
         return out

@@ -305,3 +305,6 @@ class ConvexController(ProfileController):
 
 
 CONTROLLERS = {"pid": PIDController, "lqr": LQRController, "convex": ConvexController}
+
+# Settings from `tune.py --model 6dof`, used in place of the class values on the rigid-body model.
+SIXDOF = {"pid": {}, "lqr": {}, "convex": {}}

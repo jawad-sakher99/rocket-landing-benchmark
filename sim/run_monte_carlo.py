@@ -13,16 +13,19 @@ from pathlib import Path
 
 import numpy as np
 
-from landing.controllers import CONTROLLERS
+from landing.controllers import CONTROLLERS, SIXDOF
 from landing.simulator import LandingSim, for_scenario, load_config
 from landing.sixdof import LandingSim6
 
 MODELS = {"3dof": LandingSim, "6dof": LandingSim6}
+SUFFIX = {"3dof": "", "6dof": "_6dof"}  # result file names
 
 
 def run_episode(seed, controller_name, scenario, config, keep_path=False, settings=None,
                 model="3dof"):
     """One run. `settings` overrides the controller's tuning attributes."""
+    if settings is None and model == "6dof":
+        settings = SIXDOF[controller_name]
     sim = MODELS[model](config, scenario)
     observation = sim.reset(np.random.default_rng(seed))
     controller = CONTROLLERS[controller_name]()
@@ -80,6 +83,7 @@ def main():
     parser.add_argument("--controller", choices=CONTROLLERS, default="pid")
     parser.add_argument("--runs", type=int, default=1000)
     parser.add_argument("--first-seed", type=int, default=0)
+    parser.add_argument("--model", choices=MODELS, default="3dof")
     parser.add_argument("--jobs", type=int, help="parallel processes; each convex one needs about 200 MB")
     args = parser.parse_args()
 
@@ -92,7 +96,8 @@ def main():
         for scenario in config["scenarios"]:
             # Nominal has no randomness, so one run is the whole distribution.
             chosen = seeds[:1] if config["scenarios"][scenario]["dispersion_scale"] == 0 else seeds
-            job = partial(run_episode, controller_name=args.controller, scenario=scenario, config=config)
+            job = partial(run_episode, controller_name=args.controller, scenario=scenario, config=config,
+                          model=args.model)
             batch = [result for result, _ in pool.map(job, chosen, chunksize=10)]
             rows += batch
             summary.append(summarize(batch))
@@ -102,8 +107,8 @@ def main():
                   f"vh p95 {s['v_horiz_p95']:4.2f} m/s  tilt p95 {s['tilt_p95_deg']:4.1f} deg  "
                   f"propellant {s['propellant_mean_kg']:.0f} kg  {s['compute_median_us']:.0f} us/step", flush=True)
 
-    write_csv(out / f"{args.controller}_runs.csv", rows)
-    write_csv(out / f"{args.controller}_summary.csv", summary)
+    write_csv(out / f"{args.controller}{SUFFIX[args.model]}_runs.csv", rows)
+    write_csv(out / f"{args.controller}{SUFFIX[args.model]}_summary.csv", summary)
     print(f"Saved to {out}")
 
 

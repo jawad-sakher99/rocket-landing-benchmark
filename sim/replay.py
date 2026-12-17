@@ -24,7 +24,7 @@ from matplotlib.animation import FFMpegWriter, FuncAnimation
 from compare import BLUE, INK, MUTED, ORANGE, plt, style
 from landing.controllers import CONTROLLERS
 from landing.simulator import for_scenario, load_config
-from run_monte_carlo import MODELS, run_episode
+from run_monte_carlo import MODELS, SUFFIX, run_episode
 
 HEIGHT = 42  # m, approximate height of a Falcon-9-like first stage
 RESULTS = Path(__file__).parent / "results"
@@ -87,17 +87,17 @@ def draw(ax, path, i, title, color, result, config):
                   bbox={"facecolor": "white", "edgecolor": color, "linewidth": 2.5, "pad": 7})
 
 
-def recorded_runs(controller, scenario):
+def recorded_runs(controller, scenario, model):
     """Runs of one controller and scenario from the last Monte Carlo study."""
-    path = RESULTS / f"{controller}_runs.csv"
+    path = RESULTS / f"{controller}{SUFFIX[model]}_runs.csv"
     if not path.exists():
-        raise SystemExit(f"No results yet. Run sim/run_monte_carlo.py --controller {controller} first.")
+        raise SystemExit(f"No results yet. Run sim/run_monte_carlo.py --controller {controller} --model {model} first.")
     with open(path, newline="") as f:
         return [row for row in csv.DictReader(f) if row["scenario"] == scenario]
 
 
-def pick_run(controller, scenario, how, limits):
-    rows = recorded_runs(controller, scenario)
+def pick_run(controller, scenario, how, limits, model):
+    rows = recorded_runs(controller, scenario, model)
     if how == "failed":
         rows = [row for row in rows if row["success"] == "False"]
     if not rows:
@@ -137,9 +137,10 @@ def replay(cases, run, config, save, model):
     return animation
 
 
-def overview(controller, scenario, config, save):
-    seeds = [int(row["seed"]) for row in recorded_runs(controller, scenario)]
-    job = partial(run_episode, controller_name=controller, scenario=scenario, config=config, keep_path=True)
+def overview(controller, scenario, config, save, model):
+    seeds = [int(row["seed"]) for row in recorded_runs(controller, scenario, model)]
+    job = partial(run_episode, controller_name=controller, scenario=scenario, config=config, keep_path=True,
+                  model=model)
     with ProcessPoolExecutor(6) as pool:
         runs = list(pool.map(job, seeds, chunksize=10))
 
@@ -167,7 +168,7 @@ def overview(controller, scenario, config, save):
     space.view_init(elev=12, azim=-50)
     fig.tight_layout()
     if save:
-        out = RESULTS / f"overview_{controller}_{scenario}.png"
+        out = RESULTS / f"overview_{controller}{SUFFIX[model]}_{scenario}.png"
         fig.savefig(out, dpi=150)
         print(f"Saved {out}")
     else:
@@ -188,17 +189,15 @@ def main():
     parser.add_argument("--save", action="store_true", help="write a file instead of opening a window")
     parser.add_argument("--model", choices=MODELS, default="3dof")
     args = parser.parse_args()
-    if args.model != "3dof" and (args.pick or args.overview):
-        parser.error("--pick and --overview read the recorded 3-DoF runs")
     if args.run < 0:
         parser.error("--run must be 0 or more")
 
     if not args.save:
         plt.switch_backend("TkAgg")
     if args.overview:
-        overview(args.controller[0], args.scenario, config, args.save)
+        overview(args.controller[0], args.scenario, config, args.save, args.model)
         return
-    run = pick_run(args.controller[0], args.scenario, args.pick, config["landing_limits"]) if args.pick else args.run
+    run = pick_run(args.controller[0], args.scenario, args.pick, config["landing_limits"], args.model) if args.pick else args.run
     print(f"{args.scenario}, run {run}")
     scenarios = [args.against, args.scenario] if args.against else [args.scenario]
     replay([(c, s) for c in args.controller for s in scenarios], run, config, args.save, args.model)

@@ -2,6 +2,7 @@
 
     python sim/compare.py            from the CSV files of run_monte_carlo.py
     python sim/compare.py --timing   also measure compute time, one process, nothing else running
+    python sim/compare.py --model 6dof
 """
 import argparse
 import csv
@@ -14,7 +15,7 @@ import numpy as np
 
 from landing.controllers import CONTROLLERS
 from landing.simulator import load_config
-from run_monte_carlo import run_episode, wilson
+from run_monte_carlo import MODELS, SUFFIX, run_episode, wilson
 
 BLUE, ORANGE, AQUA, YELLOW = "#257de0", "#f47230", "#00b894", "#f2a600"
 INK, MUTED = "#191919", "#666666"
@@ -32,11 +33,11 @@ def style(ax, title, xlabel, ylabel):
     ax.spines[["top", "right"]].set_visible(False)
 
 
-def load():
+def load(suffix):
     """{(controller, scenario): {seed: row}} restricted to seeds every controller has flown."""
     runs = {}
     for name in CONTROLLERS:
-        path = RESULTS / f"{name}_runs.csv"
+        path = RESULTS / f"{name}{suffix}_runs.csv"
         if path.exists():
             with open(path, newline="") as f:
                 for row in csv.DictReader(f):
@@ -77,7 +78,7 @@ def table(controllers, runs, scenarios):
     return "\n".join(lines) + "\n\nBrackets: 95% Wilson interval. Propellant: mean over runs all controllers landed.\n"
 
 
-def figure(controllers, runs, scenarios, config):
+def figure(controllers, runs, scenarios, config, suffix):
     fig, axes = plt.subplots(2, 2, figsize=(13, 9))
     everything = [s for s in scenarios if len(runs[controllers[0], s]) > 1]
     winds = [s for s in everything if s.startswith("wind_")]
@@ -115,14 +116,14 @@ def figure(controllers, runs, scenarios, config):
         style(ax, f"Touchdown speed: {s.replace('_', ' ')}", "vertical speed at touchdown (m/s)",
               "runs at or below this speed (%)")
     fig.tight_layout()
-    fig.savefig(RESULTS / "comparison.png", dpi=150)
+    fig.savefig(RESULTS / f"comparison{suffix}.png", dpi=150)
 
 
-def timing(controllers, config, runs=10):
+def timing(controllers, config, model, runs=10):
     """Median step and worst step in milliseconds, in this process, on tuning seeds."""
     lines = ["| Controller | Median step ms | Worst step ms |", "|---|---|---|"]
     for c in controllers:
-        flown = [run_episode(100000 + i, c, "wind_5", config)[0] for i in range(runs + 1)][1:]  # first one compiles
+        flown = [run_episode(100000 + i, c, "wind_5", config, model=model)[0] for i in range(runs + 1)][1:]  # first one compiles
         lines.append(f"| {c.upper()} | {np.median([r['compute_median_us'] for r in flown]) / 1000:.3f} "
                      f"| {max(r['compute_max_us'] for r in flown) / 1000:.1f} |")
     return "\n".join(lines) + f"\n\nThe control period is {1000 / config['sim']['control_hz']:.0f} ms.\n"
@@ -131,15 +132,17 @@ def timing(controllers, config, runs=10):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--timing", action="store_true")
+    parser.add_argument("--model", choices=MODELS, default="3dof")
     args = parser.parse_args()
     config = load_config()
-    controllers, runs = load()
+    suffix = SUFFIX[args.model]
+    controllers, runs = load(suffix)
     scenarios = [s for s in config["scenarios"] if (controllers[0], s) in runs]
     text = table(controllers, runs, scenarios)
     if args.timing:
-        text += "\n" + timing(controllers, config)
-    (RESULTS / "comparison.md").write_text(text, encoding="utf-8")
-    figure(controllers, runs, scenarios, config)
+        text += "\n" + timing(controllers, config, args.model)
+    (RESULTS / f"comparison{suffix}.md").write_text(text, encoding="utf-8")
+    figure(controllers, runs, scenarios, config, suffix)
     print(text)
 
 
