@@ -2,7 +2,7 @@
 
 Living record of the project, so anyone can pick it up. Update it with every change that moves the work forward.
 
-Last updated: 2026-12-18
+Last updated: 2026-12-18 (6-DoF tuning done)
 
 ## Goal
 
@@ -85,13 +85,19 @@ What it shows:
 - The normal force slope (3 per radian) and center of pressure (3 m) are our assumptions and need sources
   before any 6-DoF result is published.
 
+- Tuning with the same budget does not rescue the 3-DoF controllers on the rigid body. Best mean success
+  over the six tuning scenarios: PID 7%, LQR 16% (its 3-DoF settings won), convex 0.4%. Results per
+  candidate: `sim/results/tune_6dof_*.txt`. The settings are stored in `SIXDOF` in `controllers.py`.
+- Main failure: too much sideways speed at touchdown. The commands assume the thrust can point anywhere at
+  once, but the rocket turns at most 10 degrees per second, so late sideways corrections overshoot.
+
 ## In progress
 
-- Tuning PID, LQR and convex for 6-DoF with the same budget (`tune.py --model 6dof`).
+- 1,000 runs per scenario on the 6-DoF model for all three (`run_monte_carlo.py --model 6dof`), for the record.
 
 ## Next
 
-1. Store the 6-DoF settings in `SIXDOF` in `controllers.py`, fly 1,000 runs each with `--model 6dof`, compare.
+1. Controllers that know the rocket turns slowly: a tilt-rate limit in the convex plan, and lag-aware gains for PID and LQR.
 2. Source the aerodynamic numbers.
 3. RL controller through `sim/landing/gym_env.py` (RTX 2050, 4 GB).
 4. Not built yet: shared state estimator (EKF), sensor latency, GNSS dropout and bias, gimbal faults.

@@ -1,0 +1,10 @@
+ 16.2%  3625 kg  {'wind_0': 38, 'wind_10': 2, 'wind_20': 0, 'thrust_loss': 5, 'late_ignition': 32, 'min_throttle_57': 20}
+       {}
+  7.1%  3777 kg  {'wind_0': 28, 'wind_10': 0, 'wind_20': 0, 'thrust_loss': 0, 'late_ignition': 10, 'min_throttle_57': 5}
+       {'design_throttle': 0.806, 'touchdown_speed': 1.08, 'vertical_max': {'integral': 1.546, 'speed': 0.842, 'command': 3.0}, 'lateral_max': {'integral': 128.468, 'position': 111.475, 'speed': 9.97, 'command': 2.0}}
+  6.7%  3892 kg  {'wind_0': 25, 'wind_10': 0, 'wind_20': 0, 'thrust_loss': 0, 'late_ignition': 8, 'min_throttle_57': 8}
+       {'design_throttle': 0.815, 'touchdown_speed': 0.847, 'vertical_max': {'integral': 1.136, 'speed': 0.736, 'command': 3.0}, 'lateral_max': {'integral': 91.81, 'position': 83.947, 'speed': 18.385, 'command': 2.0}}
+  5.4%  3586 kg  {'wind_0': 18, 'wind_10': 0, 'wind_20': 0, 'thrust_loss': 0, 'late_ignition': 10, 'min_throttle_57': 5}
+       {'design_throttle': 0.849, 'touchdown_speed': 1.381, 'vertical_max': {'integral': 2.685, 'speed': 0.538, 'command': 3.0}, 'lateral_max': {'integral': 62.122, 'position': 144.016, 'speed': 16.205, 'command': 2.0}}
+  5.4%  4320 kg  {'wind_0': 20, 'wind_10': 0, 'wind_20': 0, 'thrust_loss': 2, 'late_ignition': 10, 'min_throttle_57': 0}
+       {'design_throttle': 0.623, 'touchdown_speed': 1.179, 'vertical_max': {'integral': 1.388, 'speed': 0.847, 'command': 3.0}, 'lateral_max': {'integral': 395.817, 'position': 43.125, 'speed': 19.334, 'command': 2.0}}

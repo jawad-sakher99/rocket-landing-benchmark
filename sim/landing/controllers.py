@@ -307,4 +307,11 @@ class ConvexController(ProfileController):
 CONTROLLERS = {"pid": PIDController, "lqr": LQRController, "convex": ConvexController}
 
 # Settings from `tune.py --model 6dof`, used in place of the class values on the rigid-body model.
-SIXDOF = {"pid": {}, "lqr": {}, "convex": {}}
+# Best of 32 candidates; on tuning seeds they land only 7%, 16% and 0.4% of 6-DoF runs (see PROGRESS.md).
+SIXDOF = {
+    "pid": {"design_throttle": 0.754, "touchdown_speed": 0.984, "kp_vertical": 3.992, "ki_vertical": 0.589,
+            "kp_lateral": 0.209, "kd_lateral": 0.816},
+    "lqr": {},  # the 3-DoF settings won the 6-DoF search too
+    "convex": {"throttle_ceiling": 0.794, "weak_ceiling": 0.967, "final_ceiling": 0.744, "touchdown_speed": 1.341,
+               "kp_vertical": 3.371, "kp_lateral": 0.519, "kd_lateral": 0.421},
+}
