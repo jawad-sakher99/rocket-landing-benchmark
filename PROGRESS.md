@@ -2,7 +2,7 @@
 
 Living record of the project, so anyone can pick it up. Update it with every change that moves the work forward.
 
-Last updated: 2026-12-18 (6-DoF tuning done)
+Last updated: 2026-12-18 (6-DoF runs done)
 
 ## Goal
 
@@ -91,9 +91,28 @@ What it shows:
 - Main failure: too much sideways speed at touchdown. The commands assume the thrust can point anywhere at
   once, but the rocket turns at most 10 degrees per second, so late sideways corrections overshoot.
 
+## 6-DoF results (same 1,000 runs, controllers built for 3-DoF)
+
+| Scenario | PID | LQR | Convex |
+|---|---|---|---|
+| Nominal | 100% | 100% | 0% |
+| Wind 0 m/s | 12.3% | 35.8% | 0.1% |
+| Wind 5 m/s | 9.4% | 27.2% | 0% |
+| Wind 10 m/s | 6.6% | 2.3% | 0% |
+| Wind 15 m/s | 1.6% | 0% | 0% |
+| Wind 20 m/s | 0.2% | 0% | 0% |
+| 15% thrust loss | 19.2% | 9.1% | 0% |
+| Late ignition | 5.1% | 22.5% | 0% |
+| 57% minimum throttle | 3.6% | 18.4% | 0% |
+
+Figure: `docs/comparison_6dof.png`. In almost every failure the 95th percentile sideways speed at touchdown is
+12 to 23 m/s against the 1 m/s limit. Convex misses even the undisturbed case by plenty: its plan uses the full
+tilt cone until the last moment, which the slow-turning rocket cannot follow. The gap between 3-DoF and 6-DoF
+is the main result so far: a point-mass benchmark overstates every controller.
+
 ## In progress
 
-- 1,000 runs per scenario on the 6-DoF model for all three (`run_monte_carlo.py --model 6dof`), for the record.
+- Nothing running.
 
 ## Next
 
