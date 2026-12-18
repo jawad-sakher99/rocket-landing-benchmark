@@ -1,0 +1,10 @@
+  0.4%  3648 kg  {'wind_0': 2, 'wind_10': 0, 'wind_20': 0, 'thrust_loss': 0, 'late_ignition': 0, 'min_throttle_57': 0}
+       {'throttle_ceiling': 0.794, 'weak_ceiling': 0.967, 'final_ceiling': 0.744, 'touchdown_speed': 1.341, 'kp_vertical': 3.371, 'kp_lateral': 0.519, 'kd_lateral': 0.421}
+  0.0%  3540 kg  {'wind_0': 0, 'wind_10': 0, 'wind_20': 0, 'thrust_loss': 0, 'late_ignition': 0, 'min_throttle_57': 0}
+       {'throttle_ceiling': 0.816, 'weak_ceiling': 0.901, 'final_ceiling': 0.73, 'touchdown_speed': 1.385, 'kp_vertical': 3.893, 'kp_lateral': 0.106, 'kd_lateral': 1.364}
+  0.0%  3593 kg  {'wind_0': 0, 'wind_10': 0, 'wind_20': 0, 'thrust_loss': 0, 'late_ignition': 0, 'min_throttle_57': 0}
+       {'throttle_ceiling': 0.819, 'weak_ceiling': 0.995, 'final_ceiling': 0.669, 'touchdown_speed': 1.206, 'kp_vertical': 2.744, 'kp_lateral': 0.327, 'kd_lateral': 1.122}
+  0.0%  3651 kg  {'wind_0': 0, 'wind_10': 0, 'wind_20': 0, 'thrust_loss': 0, 'late_ignition': 0, 'min_throttle_57': 0}
+       {'throttle_ceiling': 0.803, 'weak_ceiling': 0.951, 'final_ceiling': 0.652, 'touchdown_speed': 1.396, 'kp_vertical': 2.29, 'kp_lateral': 0.126, 'kd_lateral': 1.244}
+  0.0%  3711 kg  {'wind_0': 0, 'wind_10': 0, 'wind_20': 0, 'thrust_loss': 0, 'late_ignition': 0, 'min_throttle_57': 0}
+       {'throttle_ceiling': 0.804, 'weak_ceiling': 0.923, 'final_ceiling': 0.619, 'touchdown_speed': 0.831, 'kp_vertical': 2.965, 'kp_lateral': 0.341, 'kd_lateral': 1.153}
