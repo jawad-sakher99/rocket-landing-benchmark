@@ -1,8 +1,21 @@
-# Rocket
+# Rocket landing benchmark
 
-An open benchmark for reusable-booster landing. It compares classic (PID/LQR), optimization
-(convex guidance + MPC) and learned (RL) controllers under identical disturbances and faults.
-Progress and results so far: [PROGRESS.md](PROGRESS.md).
+An open benchmark for reusable-booster landing. PID, LQR and convex guidance fly the same simulated
+booster under the same disturbances and faults, 1,000 runs per scenario. A learned (RL) controller is planned.
+
+![Success rate against wind and under faults, and touchdown speed, for PID, LQR and convex](docs/comparison.png)
+
+Successful landings in the 3-DoF model:
+
+| Scenario | PID | LQR | Convex |
+|---|---|---|---|
+| Wind 5 m/s | 94.3% | **96.6%** | 89.3% |
+| Wind 20 m/s | **89.7%** | 82.1% | 87.8% |
+| 15% thrust loss | 83.5% | 62.6% | **97.9%** |
+| 57% minimum throttle | 0.9% | 87.5% | **92.6%** |
+
+No controller wins everywhere. These are point-mass results: the same controllers do not yet land the
+6-DoF rigid body reliably. All results and findings are in [PROGRESS.md](PROGRESS.md).
 
 | Folder | What goes in it |
 |---|---|
@@ -14,7 +27,7 @@ Progress and results so far: [PROGRESS.md](PROGRESS.md).
 ## Python
 
 ```powershell
-cd $HOME\Desktop\Rocket
+# from the repository root, after setting up the environment (see Python environment below)
 .\.venv\Scripts\python.exe sim\smoke_test.py
 ```
 
